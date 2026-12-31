@@ -1,0 +1,44 @@
+name: Build J72t Dopamine IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build prerequisites
+        run: brew install make ldid
+      - name: Fetch upstream Dopamine
+        run: git clone --depth 1 https://github.com/opa334/Dopamine.git external/Dopamine
+      - name: Overlay J72t integration
+        run: |
+          set -euo pipefail
+          cp Dopamine.xcodeproj-project.pbxproj external/Dopamine/Application/Dopamine.xcodeproj/project.pbxproj
+          mkdir -p external/Dopamine/tools external/Dopamine/artifacts/cstar-a9-build
+          cp j72t_dopamine_bridge.c j72t_dopamine_launcher.c j72t_dopamine_ios_adapter.c external/Dopamine/tools/
+          cp DOJ72tLauncher.h DOJ72tLauncher.m external/Dopamine/Application/Dopamine/Jailbreak/
+          cp m1n1-idevice-warm-a9-j72t-candidate.macho j72t-shutdown-trampoline.bin s8003-j72t-m1n1-compatible-candidate.dtb j72t-cpu1-pen.bin external/Dopamine/artifacts/cstar-a9-build/
+      - name: Build Dopamine app
+        working-directory: external/Dopamine/Application
+        run: |
+          set -euo pipefail
+          make -j"$(sysctl -n hw.logicalcpu)" NIGHTLY=1
+      - name: Package and validate unsigned IPA
+        run: |
+          set -euo pipefail
+          app="$(find external/Dopamine/Application -type d -name 'Dopamine.app' -print -quit)"
+          test -n "$app"
+          mkdir -p export/Payload
+          cp -R "$app" export/Payload/
+          (cd export && zip -qry J72t-Dopamine-unsigned.ipa Payload)
+          unzip -tq export/J72t-Dopamine-unsigned.ipa
+          shasum -a 256 export/J72t-Dopamine-unsigned.ipa > export/J72t-Dopamine-unsigned.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: J72t-Dopamine-unsigned
+          path: export/J72t-Dopamine-unsigned.*
