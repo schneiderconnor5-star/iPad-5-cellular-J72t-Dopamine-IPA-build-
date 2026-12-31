@@ -1,0 +1,34 @@
+name: Build J72t Dopamine IPA
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build prerequisites
+        run: brew install make ldid
+      - name: Build unsigned app
+        working-directory: Application
+        run: |
+          set -euo pipefail
+          make -j"$(sysctl -n hw.logicalcpu)" NIGHTLY=1
+      - name: Package and validate IPA
+        run: |
+          set -euo pipefail
+          app="$(find Application -type d -name 'Dopamine.app' -print -quit)"
+          test -n "$app"
+          mkdir -p export/Payload
+          cp -R "$app" export/Payload/
+          (cd export && zip -qry J72t-Dopamine-unsigned.ipa Payload)
+          unzip -tq export/J72t-Dopamine-unsigned.ipa
+          shasum -a 256 export/J72t-Dopamine-unsigned.ipa > export/J72t-Dopamine-unsigned.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: J72t-Dopamine-unsigned
+          path: export/J72t-Dopamine-unsigned.*
